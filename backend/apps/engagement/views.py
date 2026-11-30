@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from apps.challenges.models import Challenge
 from apps.challenges.space_access import can_view_challenge, visible_challenges
 from apps.solutions.models import Solution
+from apps.challenges.models import CommunitySpace
 from .models import Comment, Report
 from .serializers import (
     CommentSerializer,
@@ -107,11 +108,13 @@ class AdminDashboardView(APIView):
         solutions = Solution.objects.select_related("author", "challenge").order_by("-created_at")
         comments = Comment.objects.select_related("author", "challenge", "solution", "parent").order_by("-created_at")
         reports = Report.objects.select_related("reporter", "challenge", "solution", "comment").order_by("resolved", "-created_at")
+        spaces = CommunitySpace.objects.select_related("creator").order_by("reviewed_at", "-created_at")
         return Response({
             "reports": AdminReportSerializer(reports, many=True).data,
             "challenges": ChallengeListSerializer(challenges, many=True, context={"request": request}).data,
             "solutions": SolutionListSerializer(solutions, many=True, context={"request": request}).data,
             "comments": CommentSerializer(comments, many=True).data,
+            "spaces": [{"id": s.id, "name": s.name, "slug": s.slug, "kind": s.kind, "description": s.description, "location": s.location, "creator": s.creator.username, "is_approved": s.is_approved, "reviewed_at": s.reviewed_at, "rejection_reason": s.rejection_reason} for s in spaces],
         })
 
 
