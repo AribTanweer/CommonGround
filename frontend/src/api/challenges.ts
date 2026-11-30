@@ -39,6 +39,20 @@ export const useReviewSpace = () => {
   });
 };
 
+export const useChallengeRewards = (challengeId: number, enabled = true) => useQuery({
+  queryKey: ['challenge-rewards', challengeId],
+  queryFn: async () => (await apiClient.get(`/challenges/${challengeId}/rewards/`)).data,
+  enabled: !!challengeId && enabled,
+});
+
+export const useAllocateChallengeRewards = (challengeId: number) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (allocations: { user_id: number; points: number; reason: string }[]) => apiClient.post(`/challenges/${challengeId}/rewards/`, { allocations }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['challenge-rewards', challengeId] }),
+  });
+};
+
 export const useJoinSpace = () => {
   const client = useQueryClient();
   return useMutation({

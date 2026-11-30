@@ -162,6 +162,19 @@ class Challenge(models.Model):
         super().save(*args, **kwargs)
 
 
+class ChallengeReward(models.Model):
+    """A one-time reputation allocation from a resolved challenge's fixed pool."""
+    challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name="rewards")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="challenge_rewards")
+    awarded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="challenge_rewards_given")
+    points = models.PositiveSmallIntegerField()
+    reason = models.CharField(max_length=240)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["challenge", "recipient"], name="one_challenge_reward_per_recipient")]
+
+
 class ChallengeUpdate(models.Model):
     """A dated community progress note or status change for a challenge."""
 

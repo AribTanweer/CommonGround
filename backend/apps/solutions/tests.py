@@ -103,3 +103,17 @@ class AcceptedSolutionCoordinationTests(APITestCase):
         self.solution.refresh_from_db()
         self.assertEqual(self.solution.actual_cost, "$1,200")
         self.assertEqual(self.solution.duration_days, 12)
+
+    def test_resolved_challenge_rewards_are_limited_and_awarded_once(self):
+        self.challenge.status = Challenge.Status.RESOLVED
+        self.challenge.save(update_fields=["status"])
+        self.client.force_authenticate(self.owner)
+        url = f"/api/v1/challenges/{self.challenge.pk}/rewards/"
+        response = self.client.post(url, {"allocations": [{"user_id": self.author.pk, "points": 80, "reason": "Led the implementation."}]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.author.refresh_from_db()
+        self.assertEqual(self.author.reputation, 80)
+        duplicate = self.client.post(url, {"allocations": [{"user_id": self.author.pk, "points": 20, "reason": "More work."}]}, format="json")
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+        self.author.refresh_from_db()
+        self.assertEqual(self.author.reputation, 80)

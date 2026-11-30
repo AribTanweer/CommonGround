@@ -13,7 +13,7 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter
 from apps.core.permissions import IsOwnerOrReadOnly
 from apps.core.mixins import OwnerOnCreateMixin
 from apps.notifications.models import Notification
-from .models import Category, Tag, Challenge, ChallengeUpdate, Follow, CommunitySpace, SpaceMembership, SpaceInvitation, ChallengeInvitation
+from .models import Category, Tag, Challenge, ChallengeUpdate, ChallengeReward, Follow, CommunitySpace, SpaceMembership, SpaceInvitation, ChallengeInvitation
 from .serializers import (
     CategorySerializer, TagSerializer,
     ChallengeListSerializer, ChallengeDetailSerializer, ChallengeCreateSerializer,
@@ -262,6 +262,45 @@ class ChallengeViewSet(OwnerOnCreateMixin, viewsets.ModelViewSet):
         obj = get_object_or_404(queryset, **filter_kwargs)
         self.check_object_permissions(self.request, obj)
         return obj
+
+    @action(detail=True, methods=["get", "post"], permission_classes=[permissions.IsAuthenticatedOrReadOnly])
+    def rewards(self, request, pk=None):
+        challenge = self.get_object()
+        from apps.engagement.models import Comment
+        from apps.solutions.models import VolunteerSignup, ResourceOffer
+        participant_ids = set(challenge.solutions.exclude(author=challenge.author).values_list("author_id", flat=True))
+        participant_ids.update(Comment.objects.filter(challenge=challenge).exclude(author=challenge.author).values_list("author_id", flat=True))
+        participant_ids.update(Comment.objects.filter(solution__challenge=challenge).exclude(author=challenge.author).values_list("author_id", flat=True))
+        participant_ids.update(VolunteerSignup.objects.filter(solution__challenge=challenge).exclude(user=challenge.author).values_list("user_id", flat=True))
+        participant_ids.update(ResourceOffer.objects.filter(solution__challenge=challenge).exclude(user=challenge.author).values_list("user_id", flat=True))
+        if request.method == "GET":
+            User = get_user_model()
+            candidates = list(User.objects.filter(id__in=participant_ids).order_by("username").values("id", "username"))
+            awards = list(challenge.rewards.values("recipient_id", "recipient__username", "points", "reason"))
+            return Response({"pool": 100, "remaining": 100 - sum(a["points"] for a in awards), "candidates": candidates, "awards": awards})
+        if request.user != challenge.author or challenge.status != Challenge.Status.RESOLVED:
+            return Response({"detail": "Only the challenge author can allocate rewards after resolution."}, status=403)
+        if challenge.rewards.exists():
+            return Response({"detail": "Rewards have already been allocated for this challenge."}, status=400)
+        allocations = request.data.get("allocations")
+        if not isinstance(allocations, list) or len(allocations) > 3:
+            return Response({"detail": "Allocate rewards to at most three contributors."}, status=400)
+        try:
+            recipient_ids = [int(a["user_id"]) for a in allocations]
+            points = [int(a["points"]) for a in allocations]
+            reasons = [str(a["reason"]).strip() for a in allocations]
+        except (KeyError, TypeError, ValueError):
+            return Response({"detail": "Each allocation needs a contributor, points, and reason."}, status=400)
+        if len(set(recipient_ids)) != len(recipient_ids) or any(uid not in participant_ids for uid in recipient_ids):
+            return Response({"detail": "Rewards can only go to distinct challenge contributors."}, status=400)
+        if any(p < 1 or p > 100 for p in points) or sum(points) > 100 or any(not reason or len(reason) > 240 for reason in reasons):
+            return Response({"detail": "Awards must total at most 100 points and each needs a reason."}, status=400)
+        User = get_user_model()
+        with transaction.atomic():
+            for uid, value, reason in zip(recipient_ids, points, reasons):
+                ChallengeReward.objects.create(challenge=challenge, recipient_id=uid, awarded_by=request.user, points=value, reason=reason)
+                User.objects.filter(pk=uid).update(reputation=F("reputation") + value)
+        return Response({"detail": "Challenge rewards allocated.", "allocated": sum(points)}, status=201)
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def invite(self, request, pk=None):

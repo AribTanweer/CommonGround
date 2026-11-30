@@ -27,6 +27,8 @@ import {
   useChallengeUpdates,
   useCreateChallengeUpdate,
   useInviteToChallenge,
+  useChallengeRewards,
+  useAllocateChallengeRewards,
 } from '@/api/challenges';
 import { useSolutions } from '@/api/solutions';
 import { useComments } from '@/api/engagement';
@@ -72,6 +74,8 @@ export const ChallengeDetail: React.FC = () => {
   const [resolutionOpen, setResolutionOpen] = useState(false);
   const [resolutionNote, setResolutionNote] = useState('');
   const [resolutionEvidence, setResolutionEvidence] = useState('');
+  const [rewardsOpen, setRewardsOpen] = useState(false);
+  const [rewardDrafts, setRewardDrafts] = useState<{ user_id: number | ''; points: number; reason: string }[]>([{ user_id: '', points: 0, reason: '' }]);
   const [progressBody, setProgressBody] = useState('');
   const [progressEvidence, setProgressEvidence] = useState('');
   const [activeTab, setActiveTab] = useState('solutions');
@@ -97,6 +101,16 @@ export const ChallengeDetail: React.FC = () => {
   const updateChallengeMutation = useUpdateChallenge(challenge?.id || 0);
   const deleteChallengeMutation = useDeleteChallenge(challenge?.id || 0);
   const createUpdateMutation = useCreateChallengeUpdate(challenge?.id || 0);
+  const rewardData = useChallengeRewards(challenge?.id || 0, !!challenge && challenge.status === 'resolved');
+  const allocateRewards = useAllocateChallengeRewards(challenge?.id || 0);
+
+  const rewardTotal = rewardDrafts.reduce((sum, draft) => sum + (Number(draft.points) || 0), 0);
+  const submitChallengeRewards = (event: React.FormEvent) => {
+    event.preventDefault();
+    const allocations = rewardDrafts.filter((draft) => draft.user_id !== '' && draft.points > 0 && draft.reason.trim()).map((draft) => ({ user_id: Number(draft.user_id), points: Number(draft.points), reason: draft.reason.trim() }));
+    if (!allocations.length || allocations.length !== rewardDrafts.length || rewardTotal > 100 || new Set(allocations.map((item) => item.user_id)).size !== allocations.length) return;
+    allocateRewards.mutate(allocations, { onSuccess: () => { setRewardsOpen(false); toast({ title: 'Challenge rewards allocated', variant: 'success' }); }, onError: (error: any) => toast({ title: 'Could not allocate rewards', description: error?.response?.data?.detail || 'Check the pool total and try again.', variant: 'error' }) });
+  };
 
   if (isLoading) {
     return (
@@ -656,6 +670,7 @@ export const ChallengeDetail: React.FC = () => {
               )}
             </div>
             <StatusStepper status={challenge.status} orientation="vertical" />
+            {challenge.status === 'resolved' && <div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><p className="text-sm font-semibold">Challenge reputation pool: 100 points</p>{rewardData.data?.awards?.length ? <div className="mt-2 space-y-2 text-xs">{rewardData.data.awards.map((award: any) => <p key={award.recipient_id} className="rounded-lg bg-background/70 p-2"><strong>{award.recipient__username}: +{award.points}</strong><span className="block text-muted-foreground">{award.reason}</span></p>)}</div> : user?.id === challenge.author?.id ? <Button className="mt-2" size="sm" disabled={allocateRewards.isPending || rewardData.isLoading || !rewardData.data?.candidates?.length} onClick={() => { setRewardDrafts([{ user_id: '', points: 0, reason: '' }]); setRewardsOpen(true); }}>Allocate to contributors</Button> : <p className="mt-1 text-xs text-muted-foreground">The challenge author can allocate this pool to up to three contributors.</p>}<p className="mt-2 text-xs text-muted-foreground">Allocations are one-time and total at most 100 points.</p></div>}
             <div className="border-t border-border/70 pt-3 space-y-3">
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Progress &amp; evidence</h4>
@@ -850,6 +865,24 @@ export const ChallengeDetail: React.FC = () => {
                 {statusMutation.isPending ? 'Saving...' : 'Mark resolved'}
               </Button>
             </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={rewardsOpen} onOpenChange={setRewardsOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader><DialogTitle>Allocate challenge reputation</DialogTitle></DialogHeader>
+          <form onSubmit={submitChallengeRewards} className="space-y-4">
+            <p className="text-sm text-muted-foreground">Recognize up to three meaningful contributors. The awards must total no more than 100 points; every award needs a reason.</p>
+            <div className={`rounded-lg px-3 py-2 text-sm font-semibold ${rewardTotal > 100 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-foreground'}`}>Allocated: {rewardTotal} / 100 points · Remaining: {Math.max(0, 100 - rewardTotal)}</div>
+            {rewardDrafts.map((draft, index) => <div key={index} className="space-y-3 rounded-xl border p-4">
+              <div className="space-y-1.5"><Label htmlFor={`reward-contributor-${index}`}>Contributor {index + 1}</Label><select id={`reward-contributor-${index}`} required value={draft.user_id} onChange={(event) => setRewardDrafts((rows) => rows.map((row, i) => i === index ? { ...row, user_id: event.target.value ? Number(event.target.value) : '' } : row))} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"><option value="">Select a contributor</option>{(rewardData.data?.candidates || []).filter((candidate: any) => !rewardDrafts.some((row, i) => i !== index && row.user_id === candidate.id)).map((candidate: any) => <option key={candidate.id} value={candidate.id}>{candidate.username}</option>)}</select></div>
+              <div className="space-y-1.5"><Label htmlFor={`reward-points-${index}`}>Points</Label><Input id={`reward-points-${index}`} type="number" min={1} max={100} required value={draft.points || ''} onChange={(event) => setRewardDrafts((rows) => rows.map((row, i) => i === index ? { ...row, points: Number(event.target.value) } : row))} placeholder="For example, 50" /></div>
+              <div className="space-y-1.5"><Label htmlFor={`reward-reason-${index}`}>Why are you recognizing this contribution?</Label><Textarea id={`reward-reason-${index}`} required maxLength={240} rows={2} value={draft.reason} onChange={(event) => setRewardDrafts((rows) => rows.map((row, i) => i === index ? { ...row, reason: event.target.value } : row))} placeholder="Describe the meaningful contribution" /></div>
+              {rewardDrafts.length > 1 && <Button type="button" size="sm" variant="ghost" onClick={() => setRewardDrafts((rows) => rows.filter((_, i) => i !== index))}>Remove contributor</Button>}
+            </div>)}
+            {rewardDrafts.length < 3 && rewardDrafts.length < (rewardData.data?.candidates?.length || 0) && <Button type="button" variant="outline" onClick={() => setRewardDrafts((rows) => [...rows, { user_id: '', points: 0, reason: '' }])}>Add another contributor</Button>}
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setRewardsOpen(false)}>Cancel</Button><Button type="submit" disabled={allocateRewards.isPending || rewardTotal < 1 || rewardTotal > 100 || rewardDrafts.some((draft) => draft.user_id === '' || draft.points < 1 || !draft.reason.trim())}>{allocateRewards.isPending ? 'Allocating…' : 'Allocate points'}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

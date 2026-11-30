@@ -250,7 +250,9 @@ class ChallengeSolutionListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         challenge = get_object_or_404(visible_challenges(self.request.user), pk=self.kwargs["challenge_pk"])
-        serializer.save(author=self.request.user, challenge=challenge)
+        solution = serializer.save(author=self.request.user, challenge=challenge)
+        solution.author.reputation = F("reputation") + 5
+        solution.author.save(update_fields=["reputation"])
 
 
 class SolutionDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -372,6 +374,7 @@ class SolutionAcceptView(generics.GenericAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        was_accepted = solution.is_accepted
         solution.is_accepted = True
         solution.save(update_fields=["is_accepted"])
 
@@ -385,9 +388,10 @@ class SolutionAcceptView(generics.GenericAPIView):
             status=Challenge.Status.IN_PROGRESS,
         )
 
-        # Reputation: +50 for accepted solution
-        solution.author.reputation += 50
-        solution.author.save(update_fields=["reputation"])
+        # An accepted proposal earns +5 additional points (10 total).
+        if not was_accepted:
+            solution.author.reputation = F("reputation") + 5
+            solution.author.save(update_fields=["reputation"])
 
         # Notify followers
         from apps.notifications.models import Notification
