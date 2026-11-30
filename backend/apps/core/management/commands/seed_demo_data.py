@@ -150,7 +150,7 @@ class Command(BaseCommand):
             user.bio = udata["bio"]
             user.location = udata["location"]
             user.reputation = udata["reputation"]
-            user.is_email_verified = False
+            user.is_email_verified = True
             user.show_location_publicly = user.username in {"arjun_sharma", "priya_patel", "fatima_khan", "joseph_dsouza"}
             user.profile_is_public = user.username not in {"tsering_dolma"}
             user.email_notifications_enabled = udata.get("email_notifications_enabled", True)
@@ -163,8 +163,12 @@ class Command(BaseCommand):
             username="admin",
             defaults={"email": "admin@commonground.org", "is_staff": True, "is_superuser": True},
         )
+        admin_user.is_active = True
+        admin_user.is_staff = True
+        admin_user.is_superuser = True
+        admin_user.is_email_verified = True
         admin_user.set_password("admin123")
-        admin_user.save()
+        admin_user.save(update_fields=["is_active", "is_staff", "is_superuser", "is_email_verified", "password"])
 
         self.stdout.write("Creating categories...")
         categories_data = [
@@ -627,9 +631,9 @@ class Command(BaseCommand):
                 is_read=False,
             )
 
-        # Ten active demo contributors have verified email; two unverified
-        # profiles exercise the verification and account-settings UI states.
-        User.objects.filter(pk__in=[u.pk for u in users[:10]]).update(is_email_verified=True)
+        # Demo accounts use placeholder addresses, so keep every seeded
+        # account verified to make verification-gated features usable.
+        User.objects.filter(pk__in=[u.pk for u in users]).update(is_email_verified=True)
 
         self.stdout.write(self.style.SUCCESS(
             f"Successfully seeded database:\n"

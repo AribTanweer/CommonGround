@@ -4,6 +4,8 @@ from .views import (
     SolutionCommentListCreateView,
     CommentDetailDeleteView,
     ReportCreateView,
+    AdminDashboardView,
+    AdminReportDetailView,
 )
 
 urlpatterns = [
@@ -19,4 +21,6 @@ urlpatterns = [
     ),
     path("comments/<int:pk>/", CommentDetailDeleteView.as_view(), name="comment-detail"),
     path("reports/", ReportCreateView.as_view(), name="report-create"),
+    path("admin/dashboard/", AdminDashboardView.as_view(), name="admin-dashboard"),
+    path("admin/reports/<int:pk>/", AdminReportDetailView.as_view(), name="admin-report-detail"),
 ]

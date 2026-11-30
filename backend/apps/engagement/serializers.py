@@ -60,3 +60,25 @@ class ReportSerializer(serializers.ModelSerializer):
                 "Exactly one target (challenge, solution, or comment) must be specified."
             )
         return attrs
+
+
+class AdminReportSerializer(serializers.ModelSerializer):
+    reporter_username = serializers.CharField(source="reporter.username", read_only=True)
+    target_type = serializers.SerializerMethodField()
+    target_title = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Report
+        fields = ("id", "reporter_username", "challenge", "solution", "comment", "reason", "created_at", "resolved", "target_type", "target_title")
+        read_only_fields = ("id", "reporter_username", "challenge", "solution", "comment", "reason", "created_at", "target_type", "target_title")
+
+    def get_target_type(self, obj):
+        return "challenge" if obj.challenge_id else "solution" if obj.solution_id else "discussion"
+
+    def get_target_title(self, obj):
+        if obj.challenge_id:
+            return obj.challenge.title
+        if obj.solution_id:
+            return obj.solution.title
+        comment = obj.comment
+        return comment.body[:120] if comment else "Deleted discussion"

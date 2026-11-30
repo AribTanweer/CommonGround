@@ -22,7 +22,7 @@ from .serializers import (
 
 
 def can_manage_solution(user, solution):
-    return user.is_authenticated and user in (solution.author, solution.challenge.author)
+    return user.is_authenticated and (user.is_staff or user in (solution.author, solution.challenge.author))
 
 
 def visible_solutions(user):
@@ -120,7 +120,10 @@ class UserParticipationDeleteView(generics.DestroyAPIView):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.model.objects.none()
-        return self.model.objects.filter(user=self.request.user, solution__in=visible_solutions(self.request.user))
+        queryset = self.model.objects.filter(solution__in=visible_solutions(self.request.user))
+        if not self.request.user.is_staff:
+            queryset = queryset.filter(user=self.request.user)
+        return queryset
 
 
 class VolunteerWithdrawView(UserParticipationDeleteView):
@@ -163,7 +166,7 @@ class SolutionQuestionAnswerView(generics.UpdateAPIView):
 
     def get_object(self):
         obj = super().get_object()
-        if obj.solution.author_id != self.request.user.id:
+        if obj.solution.author_id != self.request.user.id and not self.request.user.is_staff:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only the solution author can answer this question.")
         return obj
@@ -187,7 +190,7 @@ class SolutionOutcomeView(generics.UpdateAPIView):
         if not solution.is_accepted:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only accepted solutions can record outcomes.")
-        if solution.challenge.author_id != self.request.user.id:
+        if solution.challenge.author_id != self.request.user.id and not self.request.user.is_staff:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only the challenge owner can record the outcome.")
         if solution.challenge.status != Challenge.Status.RESOLVED:
@@ -250,8 +253,8 @@ class ChallengeSolutionListCreateView(generics.ListCreateAPIView):
         serializer.save(author=self.request.user, challenge=challenge)
 
 
-class SolutionDetailView(generics.RetrieveUpdateAPIView):
-    """GET/PATCH /solutions/{pk}/ — PATCH creates a revision."""
+class SolutionDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """GET/PATCH/DELETE /solutions/{pk}/ — PATCH creates a revision."""
     serializer_class = SolutionDetailSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]
 
@@ -350,7 +353,7 @@ class SolutionAcceptView(generics.GenericAPIView):
         )
         challenge = solution.challenge
 
-        if challenge.author != request.user:
+        if challenge.author != request.user and not request.user.is_staff:
             return Response(
                 {"detail": "Only the challenge owner can accept a solution."},
                 status=status.HTTP_403_FORBIDDEN,

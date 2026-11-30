@@ -1,4 +1,5 @@
 from rest_framework import viewsets, permissions, status, generics
+from rest_framework.permissions import BasePermission, SAFE_METHODS
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
@@ -49,14 +50,26 @@ class TagViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None
 
 
+class IsSpaceCreatorOrAdmin(BasePermission):
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or request.user.is_authenticated
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in SAFE_METHODS or getattr(view, "action", None) in {"join", "invite"}:
+            return True
+        return request.user.is_authenticated and (request.user.is_staff or obj.creator_id == request.user.id)
+
+
 class CommunitySpaceViewSet(viewsets.ModelViewSet):
     serializer_class = CommunitySpaceSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsSpaceCreatorOrAdmin]
     lookup_field = "slug"
 
     def get_queryset(self):
         qs = CommunitySpace.objects.select_related("creator").prefetch_related("memberships")
         user = self.request.user
+        if getattr(user, "is_staff", False):
+            return qs
         if not user.is_authenticated:
             return qs.filter(is_private=False)
         return qs.filter(

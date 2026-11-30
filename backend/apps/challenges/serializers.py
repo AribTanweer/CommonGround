@@ -19,7 +19,7 @@ class CommunitySpaceSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         request = self.context.get("request")
-        if self.instance and request and self.instance.creator != request.user:
+        if self.instance and request and self.instance.creator != request.user and not request.user.is_staff:
             raise serializers.ValidationError("Only the space creator can edit its details.")
         return attrs
 

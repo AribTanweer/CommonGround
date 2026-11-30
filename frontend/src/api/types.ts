@@ -11,6 +11,7 @@ export interface User {
   profile_is_public?: boolean;
   reputation: number;
   is_email_verified?: boolean;
+  is_staff?: boolean;
   email_notifications_enabled?: boolean;
   date_joined?: string;
   challenges_count?: number;

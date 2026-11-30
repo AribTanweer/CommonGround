@@ -154,10 +154,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = User
         fields = (
             "id", "username", "email", "bio", "avatar", "location",
-            "show_location_publicly", "profile_is_public", "reputation", "is_email_verified", "email_notifications_enabled", "date_joined",
+            "show_location_publicly", "profile_is_public", "reputation", "is_email_verified", "is_staff", "email_notifications_enabled", "date_joined",
             "challenges_count", "solutions_count",
         )
-        read_only_fields = ("id", "username", "reputation", "is_email_verified", "date_joined")
+        read_only_fields = ("id", "username", "reputation", "is_email_verified", "is_staff", "date_joined")
 
     def get_challenges_count(self, obj) -> int:
         return obj.challenges.count()

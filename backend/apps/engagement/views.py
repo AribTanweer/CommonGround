@@ -1,5 +1,7 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework.generics import RetrieveUpdateAPIView
 from django.shortcuts import get_object_or_404
 
 from apps.challenges.models import Challenge
@@ -10,7 +12,10 @@ from .serializers import (
     CommentSerializer,
     CommentCreateSerializer,
     ReportSerializer,
+    AdminReportSerializer,
 )
+from apps.challenges.serializers import ChallengeListSerializer
+from apps.solutions.serializers import SolutionListSerializer
 
 
 class IsCommentAuthorOrModerator(permissions.BasePermission):
@@ -92,3 +97,25 @@ class ReportCreateView(generics.CreateAPIView):
 
     def perform_create(self, serializer):
         serializer.save(reporter=self.request.user)
+
+
+class AdminDashboardView(APIView):
+    permission_classes = [permissions.IsAdminUser]
+
+    def get(self, request):
+        challenges = Challenge.objects.select_related("author", "category", "space").prefetch_related("tags")
+        solutions = Solution.objects.select_related("author", "challenge").order_by("-created_at")
+        comments = Comment.objects.select_related("author", "challenge", "solution", "parent").order_by("-created_at")
+        reports = Report.objects.select_related("reporter", "challenge", "solution", "comment").order_by("resolved", "-created_at")
+        return Response({
+            "reports": AdminReportSerializer(reports, many=True).data,
+            "challenges": ChallengeListSerializer(challenges, many=True, context={"request": request}).data,
+            "solutions": SolutionListSerializer(solutions, many=True, context={"request": request}).data,
+            "comments": CommentSerializer(comments, many=True).data,
+        })
+
+
+class AdminReportDetailView(RetrieveUpdateAPIView):
+    permission_classes = [permissions.IsAdminUser]
+    queryset = Report.objects.select_related("reporter", "challenge", "solution", "comment")
+    serializer_class = AdminReportSerializer

@@ -14,6 +14,7 @@ import {
   Search,
   Settings,
   Users,
+  Shield,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -82,6 +83,7 @@ export const Navbar: React.FC = () => {
     { label: 'Explore', path: '/explore', icon: Compass },
     { label: 'Spaces', path: '/spaces', icon: Users },
     { label: 'Impact', path: '/dashboard', icon: BarChart3 },
+    ...(user?.is_staff ? [{ label: 'Admin', path: '/admin', icon: Shield }] : []),
   ];
 
   return (
@@ -195,6 +197,7 @@ export const Navbar: React.FC = () => {
                   <Settings className="h-4 w-4" />
                   <span>Account &amp; Security</span>
                 </DropdownMenuItem>
+                {user.is_staff && <DropdownMenuItem onClick={() => navigate('/admin')} className="cursor-pointer gap-2"><Shield className="h-4 w-4" /><span>Moderation workspace</span></DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => navigate('/notifications')} className="cursor-pointer justify-between">
                   <span className="flex items-center gap-2">
                     <Bell className="h-4 w-4" />
@@ -268,6 +271,7 @@ export const Navbar: React.FC = () => {
                   <BarChart3 className="h-4 w-4" />
                   Impact Dashboard
                 </Link>
+                {user?.is_staff && <Link to="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-muted"><Shield className="h-4 w-4" />Moderation workspace</Link>}
                 <Link
                   to="/challenges/new"
                   onClick={() => setMobileOpen(false)}

@@ -139,7 +139,17 @@ export const ChallengeDetail: React.FC = () => {
       return;
     }
     if (isAuthor) return;
-    supportMutation.mutate({ isSupported });
+    supportMutation.mutate({ isSupported }, {
+      onSuccess: () => toast({
+        title: isSupported ? 'Support removed' : 'Challenge supported',
+        variant: 'success',
+      }),
+      onError: (error: any) => toast({
+        title: 'Could not update support',
+        description: error?.response?.data?.detail || 'Please try again.',
+        variant: 'error',
+      }),
+    });
   };
 
   const handleFollow = () => {

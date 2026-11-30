@@ -48,11 +48,11 @@ pip install -r requirements.txt
 # Run migrations
 python manage.py migrate
 
-# Seed a deterministic demo dataset across multiple cities, issue types, and account states.
+# Seed a deterministic demo dataset across multiple cities and issue types. Demo accounts are email-verified.
 # This refreshes the named demo accounts and their content; other accounts and content are preserved.
 python manage.py seed_demo_data
 
-The sample includes 12 demo profiles (10 email-verified contributors and 2 unverified profiles), 9 categories, 19 core tags, 26 challenges, 48 proposals, status history, discussions, votes, follows, notifications, and moderation reports. Resolution evidence links are clearly marked as illustrative demo records.
+The sample includes 12 email-verified demo profiles, 9 categories, 19 core tags, 26 challenges, 48 proposals, status history, discussions, votes, follows, notifications, and moderation reports. Resolution evidence links are clearly marked as illustrative demo records.
 
 # Run dev server
 python manage.py runserver 0.0.0.0:8000
@@ -60,6 +60,7 @@ python manage.py runserver 0.0.0.0:8000
 
 - **API Base:** `http://localhost:8000/api/v1/`
 - **Swagger UI:** `http://localhost:8000/api/docs/`
+- **CommonGround Admin Panel:** `http://localhost:5173/admin` (staff accounts only)
 - **Django Admin:** `http://localhost:8000/admin/`
 
 ---

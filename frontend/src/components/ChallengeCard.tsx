@@ -23,6 +23,7 @@ import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { useSupportChallenge } from '@/api/challenges';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
 
 interface ChallengeCardProps {
   challenge: Challenge;
@@ -42,6 +43,7 @@ const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>
 
 export const ChallengeCard: React.FC<ChallengeCardProps> = ({ challenge, variant = 'grid' }) => {
   const { user, isAuthenticated } = useAuth();
+  const { toast } = useToast();
   const supportMutation = useSupportChallenge(challenge.id);
 
   const statusInfo = STATUS_CONFIG[challenge.status] || STATUS_CONFIG.open;
@@ -61,7 +63,17 @@ export const ChallengeCard: React.FC<ChallengeCardProps> = ({ challenge, variant
       return;
     }
     if (isAuthor) return;
-    supportMutation.mutate({ isSupported });
+    supportMutation.mutate({ isSupported }, {
+      onSuccess: () => toast({
+        title: isSupported ? 'Support removed' : 'Challenge supported',
+        variant: 'success',
+      }),
+      onError: (error: any) => toast({
+        title: 'Could not update support',
+        description: error?.response?.data?.detail || 'Please try again.',
+        variant: 'error',
+      }),
+    });
   };
 
   if (variant === 'list') {
