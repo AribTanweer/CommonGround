@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Category, Tag, Challenge, Follow, CommunitySpace, SpaceMembership, SpaceInvitation
+from .models import Category, Tag, Challenge, Follow, CommunitySpace, SpaceMembership, SpaceInvitation, ChallengeInvitation
 
 
 @admin.register(Category)
@@ -43,5 +43,11 @@ class SpaceMembershipAdmin(admin.ModelAdmin):
 
 @admin.register(SpaceInvitation)
 class SpaceInvitationAdmin(admin.ModelAdmin):
-    list_display = ("space", "user", "invited_by", "created_at", "accepted_at")
-    list_filter = ("space",)
+    list_display = ("space", "user", "invited_by", "status", "created_at", "responded_at")
+    list_filter = ("space", "status")
+
+
+@admin.register(ChallengeInvitation)
+class ChallengeInvitationAdmin(admin.ModelAdmin):
+    list_display = ("challenge", "user", "invited_by", "status", "created_at", "responded_at")
+    list_filter = ("status",)

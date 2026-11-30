@@ -215,6 +215,30 @@ export const useUpdateSolution = (solutionId: number, challengeId: number | stri
   });
 };
 
+export const useProposeSolutionRevision = (solutionId: number, challengeId: number | string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { title: string; summary: string; note?: string }) =>
+      (await apiClient.post(`/solutions/${solutionId}/revision-proposals/`, payload)).data,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['solution-revision-proposals', solutionId] });
+      client.invalidateQueries({ queryKey: ['solutions', String(challengeId)] });
+    },
+  });
+};
+
+export const useAcceptSolutionRevision = (solutionId: number, challengeId: number | string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (proposalId: number) => apiClient.patch(`/solutions/${solutionId}/revision-proposals/${proposalId}/accept/`),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['solution-revision-proposals', solutionId] });
+      client.invalidateQueries({ queryKey: ['solution-revisions', solutionId] });
+      client.invalidateQueries({ queryKey: ['solutions', String(challengeId)] });
+    },
+  });
+};
+
 export const useUserSolutions = (username: string | undefined) => {
   return useQuery({
     queryKey: ['user-solutions', username],

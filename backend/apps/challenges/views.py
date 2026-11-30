@@ -13,12 +13,13 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter
 from apps.core.permissions import IsOwnerOrReadOnly
 from apps.core.mixins import OwnerOnCreateMixin
 from apps.notifications.models import Notification
-from .models import Category, Tag, Challenge, ChallengeUpdate, Follow, CommunitySpace, SpaceMembership, SpaceInvitation
+from .models import Category, Tag, Challenge, ChallengeUpdate, Follow, CommunitySpace, SpaceMembership, SpaceInvitation, ChallengeInvitation
 from .serializers import (
     CategorySerializer, TagSerializer,
     ChallengeListSerializer, ChallengeDetailSerializer, ChallengeCreateSerializer,
     ChallengeUpdateSerializer,
     CommunitySpaceSerializer,
+    SpaceDetailSerializer,
 )
 from .filters import ChallengeFilter
 from .space_access import can_view_challenge, visible_challenges
@@ -66,15 +67,18 @@ class CommunitySpaceViewSet(viewsets.ModelViewSet):
     lookup_field = "slug"
 
     def get_queryset(self):
-        qs = CommunitySpace.objects.select_related("creator").prefetch_related("memberships")
+        qs = CommunitySpace.objects.select_related("creator").prefetch_related("memberships__user")
         user = self.request.user
         if getattr(user, "is_staff", False):
             return qs
         if not user.is_authenticated:
-            return qs.filter(is_private=False)
+            return qs.filter(is_private=False, is_approved=True)
         return qs.filter(
-            permissions_q(user)
+            permissions_q(user) & Q(is_approved=True) & (Q(is_private=False) | Q(creator=user) | Q(memberships__user=user) | Q(invitations__user=user, invitations__status=SpaceInvitation.Status.PENDING))
         ).distinct()
+
+    def get_serializer_class(self):
+        return SpaceDetailSerializer if self.action == "retrieve" else CommunitySpaceSerializer
 
     def perform_create(self, serializer):
         if not self.request.user.is_email_verified:
@@ -82,6 +86,22 @@ class CommunitySpaceViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Verify your email before creating a community space.")
         space = serializer.save(creator=self.request.user)
         SpaceMembership.objects.get_or_create(space=space, user=self.request.user)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def review(self, request, slug=None):
+        space = self.get_object()
+        decision = request.data.get("decision")
+        reason = (request.data.get("reason") or "").strip()
+        if decision not in ("approve", "reject"):
+            return Response({"detail": "Decision must be approve or reject."}, status=400)
+        if decision == "reject" and not reason:
+            return Response({"detail": "A rejection reason is required."}, status=400)
+        space.is_approved = decision == "approve"
+        space.rejection_reason = reason if decision == "reject" else ""
+        space.reviewed_by = request.user
+        space.reviewed_at = timezone.now()
+        space.save(update_fields=["is_approved", "rejection_reason", "reviewed_by", "reviewed_at"])
+        return Response({"detail": "Space review saved."})
 
     @action(detail=True, methods=["post"])
     def join(self, request, slug=None):
@@ -102,34 +122,74 @@ class CommunitySpaceViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Only the space creator can invite members."}, status=status.HTTP_403_FORBIDDEN)
         username = (request.data.get("username") or "").strip()
         invited_user = get_object_or_404(get_user_model(), username__iexact=username)
+        if invited_user.id == request.user.id:
+            return Response({"detail": "You are already a member of this space."}, status=status.HTTP_400_BAD_REQUEST)
         if SpaceMembership.objects.filter(space=space, user=invited_user).exists():
             return Response({"detail": "That person is already a member."}, status=status.HTTP_400_BAD_REQUEST)
-        SpaceInvitation.objects.get_or_create(space=space, user=invited_user, defaults={"invited_by": request.user})
+        invitation, created = SpaceInvitation.objects.get_or_create(
+            space=space, user=invited_user,
+            defaults={"invited_by": request.user},
+        )
+        if not created:
+            if invitation.status == SpaceInvitation.Status.PENDING:
+                return Response({"detail": "An invitation is already pending."}, status=status.HTTP_400_BAD_REQUEST)
+            invitation.status = SpaceInvitation.Status.PENDING
+            invitation.invited_by = request.user
+            invitation.accepted_at = None
+            invitation.responded_at = None
+            invitation.created_at = timezone.now()
+            invitation.save(update_fields=["status", "invited_by", "accepted_at", "responded_at", "created_at"])
+        Notification.objects.create(
+            recipient=invited_user, actor=request.user,
+            verb=f"invited you to join {space.name}",
+            target_type="space_invitation", target_id=space.pk,
+        )
         return Response({"detail": "Invitation created."}, status=status.HTTP_201_CREATED)
 
-    @action(detail=False, methods=["get"])
+    @action(detail=False, methods=["get"], permission_classes=[permissions.IsAuthenticated])
     def invitations(self, request):
         return Response([
-            {"id": invite.id, "space": invite.space.name, "slug": invite.space.slug, "invited_by": invite.invited_by.username}
-            for invite in SpaceInvitation.objects.filter(user=request.user, accepted_at__isnull=True).select_related("space", "invited_by")
+            {"id": invite.id, "space": invite.space.name, "slug": invite.space.slug,
+             "invited_by": invite.invited_by.username, "created_at": invite.created_at}
+            for invite in SpaceInvitation.objects.filter(user=request.user, status=SpaceInvitation.Status.PENDING).select_related("space", "invited_by")
         ])
 
     @extend_schema(parameters=[OpenApiParameter("invitation_pk", int, location=OpenApiParameter.PATH)])
     @action(detail=False, methods=["post"], url_path=r"invitations/(?P<invitation_pk>[^/.]+)/accept")
     def accept_invitation(self, request, invitation_pk: int | None = None):
-        invite = get_object_or_404(SpaceInvitation, pk=invitation_pk, user=request.user, accepted_at__isnull=True)
+        invite = get_object_or_404(SpaceInvitation, pk=invitation_pk, user=request.user, status=SpaceInvitation.Status.PENDING)
         if not request.user.is_email_verified:
             return Response({"detail": "Verify your email before joining a community space."}, status=status.HTTP_403_FORBIDDEN)
         SpaceMembership.objects.get_or_create(space=invite.space, user=request.user)
         invite.accepted_at = timezone.now()
-        invite.save(update_fields=["accepted_at"])
+        invite.responded_at = invite.accepted_at
+        invite.status = SpaceInvitation.Status.ACCEPTED
+        invite.save(update_fields=["accepted_at", "responded_at", "status"])
         return Response({"detail": "Invitation accepted."})
+
+    @action(detail=False, methods=["post"], url_path=r"invitations/(?P<invitation_pk>[^/.]+)/decline", permission_classes=[permissions.IsAuthenticated])
+    def decline_invitation(self, request, invitation_pk: int | None = None):
+        invite = get_object_or_404(SpaceInvitation, pk=invitation_pk, user=request.user, status=SpaceInvitation.Status.PENDING)
+        invite.status = SpaceInvitation.Status.DECLINED
+        invite.responded_at = timezone.now()
+        invite.save(update_fields=["status", "responded_at"])
+        return Response({"detail": "Invitation declined."})
+
+    @action(detail=False, methods=["post"], url_path=r"invitations/(?P<invitation_pk>[^/.]+)/cancel", permission_classes=[permissions.IsAuthenticated])
+    def cancel_invitation(self, request, invitation_pk: int | None = None):
+        invite = get_object_or_404(SpaceInvitation.objects.select_related("space"), pk=invitation_pk)
+        if invite.space.creator_id != request.user.id and not request.user.is_staff:
+            return Response({"detail": "Only the space creator can cancel this invitation."}, status=status.HTTP_403_FORBIDDEN)
+        if invite.status != SpaceInvitation.Status.PENDING:
+            return Response({"detail": "Only pending invitations can be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+        invite.delete()
+        return Response({"detail": "Invitation cancelled."})
 
 
 def permissions_q(user):
     if not user.is_authenticated:
         return Q(is_private=False)
-    return Q(is_private=False) | Q(creator=user) | Q(memberships__user=user)
+    return Q(is_private=False) | Q(creator=user) | Q(memberships__user=user) | Q(invitations__user=user, invitations__status=SpaceInvitation.Status.PENDING)
 
 
 class ChallengeUpdateListCreateView(generics.ListCreateAPIView):
@@ -202,6 +262,81 @@ class ChallengeViewSet(OwnerOnCreateMixin, viewsets.ModelViewSet):
         obj = get_object_or_404(queryset, **filter_kwargs)
         self.check_object_permissions(self.request, obj)
         return obj
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def invite(self, request, pk=None):
+        challenge = self.get_object()
+        if challenge.author_id != request.user.id and not request.user.is_staff:
+            return Response({"detail": "Only the challenge owner can invite collaborators."}, status=status.HTTP_403_FORBIDDEN)
+        if not request.user.is_email_verified:
+            return Response({"detail": "Verify your email before inviting collaborators."}, status=status.HTTP_403_FORBIDDEN)
+        username = (request.data.get("username") or "").strip()
+        invited_user = get_object_or_404(get_user_model(), username__iexact=username)
+        if invited_user.id == request.user.id:
+            return Response({"detail": "You already own this challenge."}, status=status.HTTP_400_BAD_REQUEST)
+        if challenge.space_id and challenge.space.is_private and not (
+            invited_user.id == challenge.space.creator_id
+            or SpaceMembership.objects.filter(space=challenge.space, user=invited_user).exists()
+        ):
+            return Response({"detail": "Only members of this private space can be invited to its challenge."}, status=status.HTTP_400_BAD_REQUEST)
+        invitation, created = ChallengeInvitation.objects.get_or_create(
+            challenge=challenge, user=invited_user,
+            defaults={"invited_by": request.user},
+        )
+        if not created:
+            if invitation.status == ChallengeInvitation.Status.PENDING:
+                return Response({"detail": "An invitation is already pending."}, status=status.HTTP_400_BAD_REQUEST)
+            if invitation.status == ChallengeInvitation.Status.ACCEPTED:
+                return Response({"detail": "That person is already a collaborator."}, status=status.HTTP_400_BAD_REQUEST)
+            invitation.status = ChallengeInvitation.Status.PENDING
+            invitation.invited_by = request.user
+            invitation.responded_at = None
+            invitation.created_at = timezone.now()
+            invitation.save(update_fields=["status", "invited_by", "responded_at", "created_at"])
+        Notification.objects.create(
+            recipient=invited_user, actor=request.user,
+            verb="invited you to collaborate on",
+            target_type="challenge_invitation", target_id=invitation.pk,
+            challenge=challenge,
+        )
+        return Response({"detail": "Collaboration invitation sent."}, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"], permission_classes=[permissions.IsAuthenticated], url_path="invitations")
+    def my_invitations(self, request):
+        invitations = ChallengeInvitation.objects.filter(
+            user=request.user, status=ChallengeInvitation.Status.PENDING
+        ).select_related("challenge", "invited_by")
+        return Response([
+            {"id": invitation.id, "challenge_id": invitation.challenge_id,
+             "challenge_title": invitation.challenge.title, "challenge_slug": invitation.challenge.slug,
+             "invited_by": invitation.invited_by.username, "created_at": invitation.created_at}
+            for invitation in invitations
+        ])
+
+    @action(detail=False, methods=["post"], permission_classes=[permissions.IsAuthenticated], url_path=r"invitations/(?P<invitation_pk>[^/.]+)/accept")
+    def accept_invitation(self, request, invitation_pk=None):
+        invitation = get_object_or_404(
+            ChallengeInvitation.objects.select_related("challenge", "challenge__space"),
+            pk=invitation_pk, user=request.user, status=ChallengeInvitation.Status.PENDING,
+        )
+        if not request.user.is_email_verified:
+            return Response({"detail": "Verify your email before joining a challenge."}, status=status.HTTP_403_FORBIDDEN)
+        if invitation.challenge.space_id and invitation.challenge.space.is_private and not SpaceMembership.objects.filter(space=invitation.challenge.space, user=request.user).exists() and invitation.challenge.space.creator_id != request.user.id:
+            return Response({"detail": "Join the associated private space before accepting this invitation."}, status=status.HTTP_403_FORBIDDEN)
+        invitation.status = ChallengeInvitation.Status.ACCEPTED
+        invitation.responded_at = timezone.now()
+        invitation.save(update_fields=["status", "responded_at"])
+        return Response({"detail": "You joined the challenge team."})
+
+    @action(detail=False, methods=["post"], permission_classes=[permissions.IsAuthenticated], url_path=r"invitations/(?P<invitation_pk>[^/.]+)/decline")
+    def decline_challenge_invitation(self, request, invitation_pk=None):
+        invitation = get_object_or_404(
+            ChallengeInvitation, pk=invitation_pk, user=request.user, status=ChallengeInvitation.Status.PENDING,
+        )
+        invitation.status = ChallengeInvitation.Status.DECLINED
+        invitation.responded_at = timezone.now()
+        invitation.save(update_fields=["status", "responded_at"])
+        return Response({"detail": "Invitation declined."})
 
     @action(detail=True, methods=["post", "delete"], permission_classes=[permissions.IsAuthenticated])
     def support(self, request, pk=None):

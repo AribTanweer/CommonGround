@@ -44,6 +44,10 @@ class CommunitySpace(models.Model):
     description = models.TextField()
     location = models.CharField(max_length=120, blank=True)
     is_private = models.BooleanField(default=False)
+    is_approved = models.BooleanField(default=False)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reviewed_community_spaces")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True)
     members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="SpaceMembership", related_name="community_spaces")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -75,14 +79,39 @@ class SpaceMembership(models.Model):
 
 
 class SpaceInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+
     space = models.ForeignKey(CommunitySpace, on_delete=models.CASCADE, related_name="invitations")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="space_invitations")
     invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_space_invitations")
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["space", "user"], name="unique_space_invitation")]
+
+
+class ChallengeInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+
+    challenge = models.ForeignKey("Challenge", on_delete=models.CASCADE, related_name="invitations")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="challenge_invitations")
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_challenge_invitations")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["challenge", "user"], name="unique_challenge_invitation")]
+        ordering = ["-created_at"]
 
 class Challenge(models.Model):
     class Status(models.TextChoices):

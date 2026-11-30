@@ -10,6 +10,12 @@ export const useSpaces = () => useQuery({
   },
 });
 
+export const useSpace = (slug: string | undefined) => useQuery({
+  queryKey: ['space', slug],
+  queryFn: async (): Promise<CommunitySpace> => (await apiClient.get<CommunitySpace>(`/spaces/${slug}/`)).data,
+  enabled: !!slug,
+});
+
 export const useCreateSpace = () => {
   const client = useQueryClient();
   return useMutation({
@@ -17,6 +23,18 @@ export const useCreateSpace = () => {
       const { data } = await apiClient.post<CommunitySpace>('/spaces/', payload);
       return data;
     },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['spaces'] });
+      client.invalidateQueries({ queryKey: ['user'] });
+    },
+  });
+};
+
+export const useReviewSpace = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ slug, decision, reason }: { slug: string; decision: 'approve' | 'reject'; reason?: string }) =>
+      apiClient.post(`/spaces/${slug}/review/`, { decision, reason }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['spaces'] }),
   });
 };
@@ -25,11 +43,15 @@ export const useJoinSpace = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (slug: string) => apiClient.post(`/spaces/${slug}/join/`),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['spaces'] }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['spaces'] });
+      client.invalidateQueries({ queryKey: ['space'] });
+      client.invalidateQueries({ queryKey: ['user'] });
+    },
   });
 };
 
-export interface SpaceInvitation { id: number; space: string; slug: string; invited_by: string }
+export interface SpaceInvitation { id: number; space: string; slug: string; invited_by: string; created_at: string }
 export const useSpaceInvitations = (enabled = true) => useQuery({
   queryKey: ['space-invitations'],
   queryFn: async (): Promise<SpaceInvitation[]> => (await apiClient.get('/spaces/invitations/')).data,
@@ -42,12 +64,63 @@ export const useAcceptSpaceInvitation = () => {
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['spaces'] });
       client.invalidateQueries({ queryKey: ['space-invitations'] });
+      client.invalidateQueries({ queryKey: ['user'] });
     },
   });
 };
-export const useInviteToSpace = (slug: string) => useMutation({
-  mutationFn: async (username: string) => apiClient.post(`/spaces/${slug}/invite/`, { username }),
+export const useDeclineSpaceInvitation = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => apiClient.post(`/spaces/invitations/${id}/decline/`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['space-invitations'] }),
+  });
+};
+export const useCancelSpaceInvitation = (slug: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => apiClient.post(`/spaces/invitations/${id}/cancel/`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['space', slug] }),
+  });
+};
+export const useInviteToSpace = (slug: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (username: string) => apiClient.post(`/spaces/${slug}/invite/`, { username }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['space', slug] }),
+  });
+};
+
+export interface ChallengeInvitation {
+  id: number;
+  challenge_id: number;
+  challenge_title: string;
+  challenge_slug: string;
+  invited_by: string;
+  created_at: string;
+}
+export const useChallengeInvitations = (enabled = true) => useQuery({
+  queryKey: ['challenge-invitations'],
+  queryFn: async (): Promise<ChallengeInvitation[]> => (await apiClient.get('/challenges/invitations/')).data,
+  enabled,
 });
+export const useInviteToChallenge = (challengeId: number) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (username: string) => apiClient.post(`/challenges/${challengeId}/invite/`, { username }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['challenge', String(challengeId)] }),
+  });
+};
+export const useRespondToChallengeInvitation = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, decision }: { id: number; decision: 'accept' | 'decline' }) =>
+      apiClient.post(`/challenges/invitations/${id}/${decision}/`),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['challenge-invitations'] });
+      client.invalidateQueries({ queryKey: ['challenge'] });
+    },
+  });
+};
 
 export interface ChallengeQueryParams {
   category?: string;

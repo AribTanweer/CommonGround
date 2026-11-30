@@ -172,13 +172,14 @@ class PublicUserSerializer(serializers.ModelSerializer):
     location = serializers.SerializerMethodField()
     bio = serializers.SerializerMethodField()
     avatar = serializers.ImageField(read_only=True)
+    spaces = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = (
             "id", "username", "bio", "avatar", "location",
             "profile_is_public", "reputation", "is_email_verified", "date_joined",
-            "challenges_count", "solutions_count",
+            "challenges_count", "solutions_count", "spaces",
         )
 
     def get_challenges_count(self, obj) -> int:
@@ -186,6 +187,21 @@ class PublicUserSerializer(serializers.ModelSerializer):
 
     def get_solutions_count(self, obj) -> int:
         return obj.solutions.count()
+
+    def get_spaces(self, obj):
+        request = self.context.get("request")
+        is_owner = bool(request and request.user.is_authenticated and request.user.pk == obj.pk)
+        if not is_owner and not obj.profile_is_public:
+            return []
+        spaces = obj.community_spaces.select_related("creator").all()
+        if not is_owner:
+            spaces = spaces.filter(is_private=False)
+        return [
+            {"id": space.pk, "name": space.name, "slug": space.slug, "kind": space.kind,
+             "location": space.location, "is_private": space.is_private,
+             "member_count": space.memberships.count()}
+            for space in spaces
+        ]
 
     def get_location(self, obj) -> str:
         return obj.location if obj.profile_is_public and obj.show_location_publicly else ""

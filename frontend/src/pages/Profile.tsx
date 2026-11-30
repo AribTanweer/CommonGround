@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   ThumbsUp,
   ArrowUpRight,
+  Building2,
 } from 'lucide-react';
 import { useUserProfile, useUpdateProfile } from '@/api/auth';
 import { useChallenges } from '@/api/challenges';
@@ -245,7 +246,7 @@ export const Profile: React.FC = () => {
 
       {/* Profile Activity Tabs */}
       <Tabs defaultValue="challenges" className="space-y-6">
-        <TabsList className="grid grid-cols-2 w-80">
+        <TabsList className="grid grid-cols-3 w-full max-w-[34rem]">
           <TabsTrigger value="challenges" className="gap-2">
             <Compass className="h-4 w-4" />
             <span>Challenges ({userChallenges.length})</span>
@@ -253,6 +254,10 @@ export const Profile: React.FC = () => {
           <TabsTrigger value="solutions" className="gap-2">
             <Lightbulb className="h-4 w-4" />
             <span>Solutions ({userSolutions.length})</span>
+          </TabsTrigger>
+          <TabsTrigger value="spaces" className="gap-2">
+            <Building2 className="h-4 w-4" />
+            <span>Spaces ({userProfile.spaces?.length ?? 0})</span>
           </TabsTrigger>
         </TabsList>
 
@@ -275,6 +280,27 @@ export const Profile: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {userChallenges.map((challenge) => (
                 <ChallengeCard key={challenge.id} challenge={challenge} />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="spaces" className="pt-2">
+          {!userProfile.spaces?.length ? (
+            <div className="p-12 text-center border rounded-2xl bg-card space-y-2">
+              <Building2 className="h-8 w-8 text-primary mx-auto" />
+              <p className="text-sm font-semibold">No joined spaces yet</p>
+              <p className="text-xs text-muted-foreground">Spaces this member has joined will appear here.</p>
+              {isOwnProfile && <Link to="/spaces" className="inline-block text-sm font-semibold text-primary hover:underline">Find a space →</Link>}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {userProfile.spaces.map((space) => (
+                <Link key={space.id} to={`/spaces/${space.slug}`} className="rounded-2xl border border-border/80 bg-card p-5 transition-colors hover:border-primary/40">
+                  <div className="flex items-center gap-2 text-primary"><Building2 className="h-4 w-4" /><span className="text-xs font-semibold uppercase">{space.kind}</span></div>
+                  <h3 className="mt-3 font-bold">{space.name}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">{space.location || 'Community space'} · {space.member_count} members</p>
+                </Link>
               ))}
             </div>
           )}

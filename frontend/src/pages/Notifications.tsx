@@ -151,6 +151,11 @@ export const Notifications: React.FC = () => {
                     </Link>
                   )}
                 </p>
+                {(item.target_type === 'space_invitation' || item.target_type === 'challenge_invitation') && (
+                  <Link to={item.target_type === 'challenge_invitation' && item.challenge ? `/challenges/${item.challenge.slug}` : '/spaces'} className="mt-2 inline-block text-xs font-semibold text-primary hover:underline">
+                    View invitation →
+                  </Link>
+                )}
               </div>
 
               {!item.is_read && (

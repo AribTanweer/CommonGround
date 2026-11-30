@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { apiClient } from '@/api/axios';
 import { CheckCircle2, History, DollarSign, Activity, Pencil, Flag } from 'lucide-react';
 import { Solution } from '@/api/types';
 import { EFFORT_LEVELS } from '@/lib/constants';
@@ -17,10 +19,14 @@ import {
   useAcceptSolution,
   useSolutionRevisions,
   useUpdateSolution,
+  useProposeSolutionRevision,
+  useAcceptSolutionRevision,
 } from '@/api/solutions';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { SolutionCoordinationPanel } from './SolutionCoordinationPanel';
+import { useComments } from '@/api/engagement';
+import { CommentThread } from './CommentThread';
 import {
   Dialog,
   DialogContent,
@@ -37,12 +43,12 @@ interface SolutionCardProps {
   challengeResolved?: boolean;
 }
 
-export const SolutionCard: React.FC<SolutionCardProps> = ({
+export const SolutionCard = React.memo(({
   solution,
   challengeOwnerId,
   challengeId,
   challengeResolved = false,
-}) => {
+}: SolutionCardProps) => {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
   const [showRevisions, setShowRevisions] = useState(false);
@@ -59,7 +65,11 @@ export const SolutionCard: React.FC<SolutionCardProps> = ({
   const voteMutation = useVoteSolution(solution.id, challengeId);
   const acceptMutation = useAcceptSolution(solution.id, challengeId);
   const updateMutation = useUpdateSolution(solution.id, challengeId);
+  const proposeRevision = useProposeSolutionRevision(solution.id, challengeId);
+  const acceptRevision = useAcceptSolutionRevision(solution.id, challengeId);
+  const { data: proposals = [] } = useQuery({ queryKey: ['solution-revision-proposals', solution.id], queryFn: async () => (await apiClient.get(`/solutions/${solution.id}/revision-proposals/`)).data, enabled: solution.is_accepted && isAuthenticated });
   const { data: revisions = [] } = useSolutionRevisions(showRevisions ? solution.id : undefined);
+  const { data: solutionComments = [] } = useComments({ solutionId: solution.id });
 
   const isChallengeOwner = user?.id === challengeOwnerId;
   const isAuthor = user?.id === solution.author?.id;
@@ -211,7 +221,7 @@ export const SolutionCard: React.FC<SolutionCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/50">
             <div className="flex items-center gap-4">
               {/* Revisions trigger */}
-              <Dialog open={showRevisions} onOpenChange={setShowRevisions}>
+              {solution.is_accepted && <Dialog open={showRevisions} onOpenChange={setShowRevisions}>
                 <DialogTrigger asChild>
                   <button
                     type="button"
@@ -259,9 +269,9 @@ export const SolutionCard: React.FC<SolutionCardProps> = ({
                     )}
                   </div>
                 </DialogContent>
-              </Dialog>
+              </Dialog>}
 
-              {isAuthor && (
+              {isAuthor && solution.is_accepted && (
                 <button
                   type="button"
                   onClick={handleOpenEdit}
@@ -271,6 +281,14 @@ export const SolutionCard: React.FC<SolutionCardProps> = ({
                   <span>Edit Proposal</span>
                 </button>
               )}
+
+              {solution.is_accepted && isAuthenticated && !isAuthor && <button type="button" className="text-xs text-primary hover:underline" onClick={() => {
+                const summary = window.prompt('Suggest revised solution details'); if (!summary?.trim()) return;
+                const title = window.prompt('Suggested title', solution.title); if (!title?.trim()) return;
+                const note = window.prompt('What should change?') || '';
+                proposeRevision.mutate({ title: title.trim(), summary: summary.trim(), note }, { onSuccess: () => toast({ title: 'Revision proposed to the author', variant: 'success' }), onError: () => toast({ title: 'Could not submit revision proposal', variant: 'error' }) });
+              }}>Propose a revision</button>}
+              {isAuthor && proposals.filter((p: any) => !p.accepted).map((p: any) => <div key={p.id} className="w-full rounded-lg border p-3 text-xs"><strong>{p.proposer} suggests: {p.title}</strong><p className="my-1 whitespace-pre-wrap">{p.summary}</p>{p.note && <p className="text-muted-foreground">{p.note}</p>}<Button size="sm" disabled={acceptRevision.isPending} onClick={() => acceptRevision.mutate(p.id, { onSuccess: () => toast({ title: 'Revision accepted', variant: 'success' }) })}>Accept revision</Button></div>)}
 
               {isAuthenticated && !isAuthor && (
                 <button
@@ -302,6 +320,7 @@ export const SolutionCard: React.FC<SolutionCardProps> = ({
       </div>
 
       {solution.is_accepted && <SolutionCoordinationPanel solution={solution} challengeId={Number(challengeId)} challengeOwnerId={challengeOwnerId} challengeResolved={challengeResolved} />}
+      <details className="mt-4 border-t pt-3"><summary className="cursor-pointer text-sm font-semibold">Discussion on this solution ({solutionComments.length})</summary><div className="pt-4"><CommentThread comments={solutionComments} solutionId={solution.id} /></div></details>
 
       {/* Edit Proposal Dialog */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
@@ -397,4 +416,4 @@ export const SolutionCard: React.FC<SolutionCardProps> = ({
       />
     </div>
   );
-};
+});

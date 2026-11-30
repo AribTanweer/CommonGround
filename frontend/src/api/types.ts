@@ -16,6 +16,7 @@ export interface User {
   date_joined?: string;
   challenges_count?: number;
   solutions_count?: number;
+  spaces?: Pick<CommunitySpace, 'id' | 'name' | 'slug' | 'kind' | 'location' | 'is_private' | 'member_count'>[];
 }
 
 export interface Category {
@@ -50,6 +51,7 @@ export interface Challenge {
   author_username?: string;
   is_following?: boolean;
   solutions_count?: number;
+  collaborators?: User[];
   comments_count?: number;
   created_at: string;
   updated_at: string;
@@ -109,6 +111,8 @@ export interface CommunitySpace {
   member_count: number;
   is_member: boolean;
   created_at: string;
+  members?: User[];
+  pending_invitations?: { id: number; user: User; created_at: string }[];
 }
 
 export interface SolutionMilestone {
@@ -161,6 +165,7 @@ export interface Notification {
   challenge?: {
     id: number;
     title: string;
+    slug: string;
   } | null;
   is_read: boolean;
   created_at: string;

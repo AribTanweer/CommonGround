@@ -9,7 +9,7 @@ from django.db.models import Q
 from apps.core.permissions import IsOwnerOrReadOnly
 from apps.challenges.models import Challenge, ChallengeUpdate, Follow
 from apps.challenges.space_access import visible_challenges
-from .models import Solution, SolutionRevision, SolutionMilestone, VolunteerSignup, ResourceOffer, SolutionQuestion
+from .models import Solution, SolutionRevision, SolutionRevisionProposal, SolutionMilestone, VolunteerSignup, ResourceOffer, SolutionQuestion
 from .serializers import (
     SolutionListSerializer, SolutionCreateSerializer,
     SolutionDetailSerializer, SolutionRevisionSerializer,
@@ -263,6 +263,12 @@ class SolutionDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_update(self, serializer):
         solution = self.get_object()
+        if not solution.is_accepted:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("A solution must be accepted before it can be revised.")
+        if self.request.user != solution.author:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only the solution author can apply a revision.")
         # Create a revision before updating
         SolutionRevision.objects.create(
             solution=solution,
@@ -415,3 +421,32 @@ class SolutionRevisionListView(generics.ListAPIView):
             .filter(solution__in=visible_solutions(self.request.user), solution_id=self.kwargs["pk"])
             .select_related("editor")
         )
+
+
+class SolutionRevisionProposalView(generics.GenericAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def get(self, request, pk):
+        solution = get_object_or_404(visible_solutions(request.user), pk=pk)
+        qs = solution.revision_proposals.select_related("proposer")
+        if request.user_id != solution.author_id:
+            qs = qs.filter(proposer=request.user)
+        return Response([{"id": p.id, "title": p.title, "summary": p.summary, "note": p.note, "accepted": p.accepted, "proposer": p.proposer.username} for p in qs])
+    def post(self, request, pk):
+        solution = get_object_or_404(visible_solutions(request.user), pk=pk, is_accepted=True)
+        if request.user_id == solution.author_id:
+            return Response({"detail": "Authors can edit the accepted solution directly."}, status=400)
+        proposal = SolutionRevisionProposal.objects.create(solution=solution, proposer=request.user,
+            title=request.data.get("title", solution.title), summary=request.data.get("summary", ""), note=request.data.get("note", ""))
+        return Response({"id": proposal.id, "detail": "Revision proposal sent to the author."}, status=201)
+
+    def patch(self, request, pk, proposal_id):
+        proposal = get_object_or_404(SolutionRevisionProposal.objects.select_related("solution"), pk=proposal_id, solution_id=pk)
+        if request.user_id != proposal.solution.author_id:
+            return Response({"detail": "Only the solution author can accept a revision."}, status=403)
+        if not proposal.accepted:
+            SolutionRevision.objects.create(solution=proposal.solution, editor=request.user, content=proposal.solution.summary, note=proposal.note)
+            proposal.solution.title, proposal.solution.summary = proposal.title, proposal.summary
+            proposal.solution.save(update_fields=["title", "summary"])
+            proposal.accepted = True
+            proposal.save(update_fields=["accepted"])
+        return Response({"detail": "Revision accepted."})

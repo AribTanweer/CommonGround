@@ -6,6 +6,7 @@ from .views import (
     SolutionVoteView,
     SolutionAcceptView,
     SolutionRevisionListView,
+    SolutionRevisionProposalView,
     SolutionMilestoneListCreateView, SolutionMilestoneDetailView,
     VolunteerListCreateView, ResourceOfferListCreateView,
     SolutionQuestionListCreateView, SolutionQuestionAnswerView, SolutionOutcomeView,
@@ -38,4 +39,6 @@ urlpatterns = [
         SolutionRevisionListView.as_view(),
         name="solution-revisions",
     ),
+    path("solutions/<int:pk>/revision-proposals/", SolutionRevisionProposalView.as_view(), name="solution-revision-proposals"),
+    path("solutions/<int:pk>/revision-proposals/<int:proposal_id>/accept/", SolutionRevisionProposalView.as_view(), name="solution-revision-proposal-accept"),
 ]

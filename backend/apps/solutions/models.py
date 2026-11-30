@@ -63,6 +63,16 @@ class SolutionRevision(models.Model):
         return f"Revision of {self.solution} by {self.editor}"
 
 
+class SolutionRevisionProposal(models.Model):
+    solution = models.ForeignKey(Solution, on_delete=models.CASCADE, related_name="revision_proposals")
+    proposer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    title = models.CharField(max_length=200)
+    summary = models.TextField()
+    note = models.CharField(max_length=200, blank=True)
+    accepted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class SolutionMilestone(models.Model):
     solution = models.ForeignKey(Solution, on_delete=models.CASCADE, related_name="milestones")
     title = models.CharField(max_length=160)

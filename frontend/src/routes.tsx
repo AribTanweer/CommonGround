@@ -28,6 +28,7 @@ const AccountSettings = lazy(() =>
   import('./pages/AccountSettings').then((m) => ({ default: m.AccountSettings }))
 );
 const Spaces = lazy(() => import('./pages/Spaces').then((m) => ({ default: m.Spaces })));
+const SpaceDetail = lazy(() => import('./pages/SpaceDetail').then((m) => ({ default: m.SpaceDetail })));
 const AdminPanel = lazy(() => import('./pages/AdminPanel').then((m) => ({ default: m.AdminPanel })));
 
 const PageLoader = () => (
@@ -66,6 +67,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/" element={<Landing />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/spaces" element={<Spaces />} />
+          <Route path="/spaces/:slug" element={<SpaceDetail />} />
           <Route path="/admin" element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
           <Route path="/challenges/:id" element={<ChallengeDetail />} />
           <Route

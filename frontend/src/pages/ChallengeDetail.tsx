@@ -26,6 +26,7 @@ import {
   useDeleteChallenge,
   useChallengeUpdates,
   useCreateChallengeUpdate,
+  useInviteToChallenge,
 } from '@/api/challenges';
 import { useSolutions } from '@/api/solutions';
 import { useComments } from '@/api/engagement';
@@ -73,12 +74,17 @@ export const ChallengeDetail: React.FC = () => {
   const [resolutionEvidence, setResolutionEvidence] = useState('');
   const [progressBody, setProgressBody] = useState('');
   const [progressEvidence, setProgressEvidence] = useState('');
+  const [activeTab, setActiveTab] = useState('solutions');
+  const [inviteUsername, setInviteUsername] = useState('');
 
   const { data: challenge, isLoading, isError } = useChallenge(id);
   const { data: solutions = [], isLoading: solutionsLoading } = useSolutions(challenge?.id);
-  const { data: comments = [], isLoading: commentsLoading } = useComments({
-    challengeId: challenge?.id,
+  const commentsQuery = useComments({
+    challengeId: activeTab === 'discussion' ? challenge?.id : undefined,
   });
+  const comments = commentsQuery.data ?? [];
+  const commentsLoading = commentsQuery.isLoading;
+  const inviteCollaborator = useInviteToChallenge(challenge?.id ?? 0);
   const {
     data: challengeUpdates = [],
     isLoading: updatesLoading,
@@ -436,6 +442,7 @@ export const ChallengeDetail: React.FC = () => {
                 src={challenge.image}
                 alt={challenge.title}
                 className="w-full h-full object-cover"
+                decoding="async"
               />
             </div>
           )}
@@ -447,6 +454,19 @@ export const ChallengeDetail: React.FC = () => {
             <div className="text-base text-foreground/90 whitespace-pre-line leading-relaxed">
               {challenge.description}
             </div>
+
+            {(challenge.collaborators?.length || isAuthor) ? (
+              <div className="space-y-3 border-t border-border/60 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h3 className="text-sm font-semibold">Challenge team</h3><p className="text-xs text-muted-foreground">{challenge.collaborators?.length || 0} collaborators have joined</p></div>
+                  {isAuthor && isAuthenticated && user?.is_email_verified && <form className="flex w-full max-w-sm gap-2" onSubmit={(event) => { event.preventDefault(); inviteCollaborator.mutate(inviteUsername.trim(), { onSuccess: () => { setInviteUsername(''); toast({ title: 'Collaboration invitation sent', variant: 'success' }); }, onError: (error: any) => toast({ title: 'Invitation failed', description: error?.response?.data?.detail || 'Check the username and try again.', variant: 'error' }) }); }}>
+                    <Input aria-label="Invite a challenge collaborator by username" value={inviteUsername} onChange={(event) => setInviteUsername(event.target.value)} placeholder="Invite by username" required />
+                    <Button type="submit" size="sm" disabled={inviteCollaborator.isPending}>Invite</Button>
+                  </form>}
+                </div>
+                {!!challenge.collaborators?.length && <div className="flex flex-wrap gap-2">{challenge.collaborators.map((collaborator) => <Link key={collaborator.id} to={`/profile/${collaborator.username}`} className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1.5 text-xs font-medium hover:border-primary/40"><Avatar className="h-5 w-5"><AvatarImage src={collaborator.avatar || undefined} /><AvatarFallback>{collaborator.username[0]?.toUpperCase()}</AvatarFallback></Avatar>{collaborator.username}</Link>)}</div>}
+              </div>
+            ) : null}
 
             {/* Tags */}
             {challenge.tags && challenge.tags.length > 0 && (
@@ -464,7 +484,7 @@ export const ChallengeDetail: React.FC = () => {
 
           {/* Tabs: Solutions vs Discussion */}
           <div className="rounded-2xl border border-border/80 bg-card p-6 md:p-8 shadow-sm">
-            <Tabs defaultValue="solutions" className="space-y-6">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/60">
                 <TabsList className="grid grid-cols-2 w-full sm:w-80">
                   <TabsTrigger value="solutions" className="gap-2">
@@ -473,7 +493,7 @@ export const ChallengeDetail: React.FC = () => {
                   </TabsTrigger>
                   <TabsTrigger value="discussion" className="gap-2">
                     <MessageSquare className="h-4 w-4" />
-                    <span>Discussion ({comments.length})</span>
+                    <span>Discussion{commentsQuery.data ? ` (${comments.length})` : ''}</span>
                   </TabsTrigger>
                 </TabsList>
 

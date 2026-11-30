@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from apps.accounts.serializers import UserSummarySerializer
-from .models import Category, Tag, Challenge, ChallengeUpdate, Follow, CommunitySpace
+from .models import Category, Tag, Challenge, ChallengeUpdate, Follow, CommunitySpace, SpaceInvitation
 
 
 class CommunitySpaceSerializer(serializers.ModelSerializer):
@@ -10,8 +10,8 @@ class CommunitySpaceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CommunitySpace
-        fields = ("id", "name", "slug", "kind", "description", "location", "is_private", "creator", "member_count", "is_member", "created_at")
-        read_only_fields = ("id", "slug", "creator", "member_count", "is_member", "created_at")
+        fields = ("id", "name", "slug", "kind", "description", "location", "is_private", "creator", "member_count", "is_member", "created_at", "is_approved", "rejection_reason")
+        read_only_fields = ("id", "slug", "creator", "member_count", "is_member", "created_at", "is_approved", "rejection_reason")
 
     def get_is_member(self, obj) -> bool:
         request = self.context.get("request")
@@ -22,6 +22,24 @@ class CommunitySpaceSerializer(serializers.ModelSerializer):
         if self.instance and request and self.instance.creator != request.user and not request.user.is_staff:
             raise serializers.ValidationError("Only the space creator can edit its details.")
         return attrs
+
+
+class SpaceDetailSerializer(CommunitySpaceSerializer):
+    members = UserSummarySerializer(many=True, read_only=True)
+    pending_invitations = serializers.SerializerMethodField()
+
+    class Meta(CommunitySpaceSerializer.Meta):
+        fields = CommunitySpaceSerializer.Meta.fields + ("members", "pending_invitations")
+
+    def get_pending_invitations(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated or obj.creator_id != request.user.id:
+            return []
+        return [
+            {"id": invitation.id, "user": UserSummarySerializer(invitation.user, context=self.context).data,
+             "created_at": invitation.created_at}
+            for invitation in obj.invitations.filter(status=SpaceInvitation.Status.PENDING).select_related("user")
+        ]
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -89,6 +107,7 @@ class ChallengeDetailSerializer(serializers.ModelSerializer):
     is_following = serializers.SerializerMethodField()
     is_supported = serializers.SerializerMethodField()
     has_supported = serializers.SerializerMethodField()
+    collaborators = serializers.SerializerMethodField()
 
     class Meta:
         model = Challenge
@@ -96,6 +115,7 @@ class ChallengeDetailSerializer(serializers.ModelSerializer):
             "id", "title", "slug", "description", "author", "author_username",
             "category", "category_id", "category_name", "tags", "tag_ids", "location", "image", "space",
             "status", "support_count", "solutions_count",
+            "collaborators",
             "is_following", "is_supported", "has_supported",
             "created_at", "updated_at",
         )
@@ -119,6 +139,13 @@ class ChallengeDetailSerializer(serializers.ModelSerializer):
 
     def get_has_supported(self, obj) -> bool:
         return self.get_is_supported(obj)
+
+    def get_collaborators(self, obj):
+        return UserSummarySerializer(
+            [invitation.user for invitation in obj.invitations.filter(status="accepted").select_related("user")],
+            many=True,
+            context=self.context,
+        ).data
 
 
 class ChallengeCreateSerializer(serializers.ModelSerializer):

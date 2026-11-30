@@ -17,11 +17,11 @@ interface CommentThreadProps {
   solutionId?: number | string;
 }
 
-export const CommentThread: React.FC<CommentThreadProps> = ({
+export const CommentThread = React.memo(({
   comments,
   challengeId,
   solutionId,
-}) => {
+}: CommentThreadProps) => {
   const { isAuthenticated } = useAuth();
   const [rootBody, setRootBody] = useState('');
   const createCommentMutation = useCreateComment({ challengeId, solutionId });
@@ -89,7 +89,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       </div>
     </div>
   );
-};
+});
 
 interface CommentItemProps {
   comment: Comment;
@@ -98,12 +98,12 @@ interface CommentItemProps {
   depth?: number;
 }
 
-const CommentItem: React.FC<CommentItemProps> = ({
+const CommentItem = React.memo(({
   comment,
   challengeId,
   solutionId,
   depth = 0,
-}) => {
+}: CommentItemProps) => {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
   const [isReplying, setIsReplying] = useState(false);
@@ -269,4 +269,4 @@ const CommentItem: React.FC<CommentItemProps> = ({
       />
     </div>
   );
-};
+});
