@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ExternalLink,
 } from 'lucide-react';
 import { useRequestPasswordReset } from '@/api/auth';
 import { EMAIL_PATTERN, extractApiError } from '@/lib/authValidation';
@@ -20,7 +19,6 @@ export const ForgotPassword: React.FC = () => {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [devResetUrl, setDevResetUrl] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,9 +34,8 @@ export const ForgotPassword: React.FC = () => {
 
     setError(null);
     resetMutation.mutate(trimmed, {
-      onSuccess: (data) => {
+      onSuccess: () => {
         setSubmitted(true);
-        setDevResetUrl(data.dev_reset_url || null);
       },
       onError: (err) => {
         const { summary } = extractApiError(err, 'Unable to process reset request. Please try again.');
@@ -74,31 +71,12 @@ export const ForgotPassword: React.FC = () => {
                 </p>
               </div>
 
-              {devResetUrl && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
-                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                    Local Development Mode
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    SMTP is not configured locally, so you can open the reset link directly:
-                  </p>
-                  <a
-                    href={devResetUrl}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline break-all"
-                  >
-                    <span>Open Password Reset Page</span>
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  </a>
-                </div>
-              )}
-
               <div className="flex flex-col sm:flex-row gap-3">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => {
                     setSubmitted(false);
-                    setDevResetUrl(null);
                   }}
                   className="rounded-xl"
                 >
@@ -163,27 +141,27 @@ export const ForgotPassword: React.FC = () => {
       </div>
 
       {/* Right side: Branding */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-950 text-white relative overflow-hidden">
+      <div className="auth-story-panel hidden lg:flex flex-col justify-between p-12 relative overflow-hidden">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-white shadow-md">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
             <Globe2 className="h-5 w-5" />
           </div>
-          <span className="font-extrabold text-xl tracking-tight">CommonGround</span>
+          <span className="font-display text-2xl tracking-normal text-foreground">CommonGround</span>
         </div>
 
-        <div className="space-y-4 max-w-lg z-10">
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold backdrop-blur-md">
+        <div className="auth-story-content space-y-6 max-w-lg z-10">
+          <div className="eyebrow inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5">
             Account Recovery
           </div>
-          <h2 className="text-3xl font-extrabold leading-snug">
+          <h2 className="font-display text-3xl leading-snug text-foreground">
             Get back to collaborating with your community in moments.
           </h2>
-          <p className="text-sm text-indigo-200 leading-relaxed">
+          <p className="text-sm text-muted-foreground leading-relaxed">
             Password reset links are single-use and expire automatically to keep your account secure.
           </p>
         </div>
 
-        <div className="text-xs text-indigo-300">
+        <div className="text-xs text-muted-foreground">
           Empowering communities to solve real problems together.
         </div>
       </div>

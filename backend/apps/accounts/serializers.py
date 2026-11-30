@@ -203,7 +203,6 @@ class PublicUserSerializer(serializers.ModelSerializer):
 class ActionMessageSerializer(serializers.Serializer):
     detail = serializers.CharField()
     username = serializers.CharField(required=False)
-    dev_reset_url = serializers.URLField(required=False)
     dev_verify_url = serializers.URLField(required=False)
 
 

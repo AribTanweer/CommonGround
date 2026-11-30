@@ -35,7 +35,7 @@ export const useRegister = () => {
 
 export const useRequestPasswordReset = () => {
   return useMutation({
-    mutationFn: async (email: string): Promise<{ detail: string; dev_reset_url?: string }> => {
+    mutationFn: async (email: string): Promise<{ detail: string }> => {
       const { data } = await apiClient.post('/auth/password-reset/', { email });
       return data;
     },

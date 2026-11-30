@@ -113,14 +113,10 @@ class PasswordResetRequestView(APIView):
         email = serializer.validated_data["email"]
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-        dev_reset_url = None
         if user:
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
             reset_url = f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}"
-            if settings.DEBUG:
-                dev_reset_url = reset_url
-
             expiry_minutes = max(1, settings.PASSWORD_RESET_TIMEOUT // 60)
             _send_action_email(
                 subject="Reset your CommonGround password",
@@ -139,8 +135,6 @@ class PasswordResetRequestView(APIView):
         payload = {
             "detail": "If an account with that email exists, a password reset link has been sent."
         }
-        if dev_reset_url:
-            payload["dev_reset_url"] = dev_reset_url
         return Response(payload, status=status.HTTP_200_OK)
 
 
